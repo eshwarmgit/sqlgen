@@ -1,0 +1,27 @@
+:root {
+  /* VS Code Dark Plus Theme Colors */
+  --bg-primary: #1e1e1e;
+  --bg-secondary: #252526;
+  --bg-tertiary: #333333;
+  --bg-activity-bar: #333333;
+  --bg-sidebar: #252526;
+  
+  --text-primary: #cccccc;
+  --text-secondary: #9da5b4;
+  --text-accent: #007acc;
+  --text-success: #4ec9b0;
+  --text-warning: #cca700;
+  --text-error: #f48771;
+
+  --border-color: #3e3e42;
+  --focus-border: #007fd4;
+  
+  --button-primary-bg: #0e639c;
+  --button-primary-hover: #1177bb;
+  
+  --input-bg: #3c3c3c;
+  --input-fg: #cccccc;
+  
+  --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  --font-code: 'Consolas', 'Courier New', monospace;
+}

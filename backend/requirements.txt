@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+sqlalchemy
+mysql-connector-python
+pandas
+openai
+python-dotenv
+pydantic
+httpx
+sqlparse
