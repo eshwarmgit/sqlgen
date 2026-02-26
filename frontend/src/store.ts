@@ -17,14 +17,18 @@ interface AppState {
     addLog: (type: 'info' | 'error' | 'success', message: string) => void;
     setResult: (result: any) => void;
     setExecuting: (loading: boolean) => void;
+    lastExecutedSql: string | null;
+    setLastExecutedSql: (sql: string | null) => void;
+    fetchSchema: () => Promise<boolean>;
 }
 
-export const useStore = create<AppState>((set) => ({
+export const useStore = create<AppState>((set, get) => ({
     schema: {},
     currentSql: "SELECT 1;",
     isExecuting: false,
     logs: [],
     result: null,
+    lastExecutedSql: null,
 
     setSchema: (schema) => set({ schema }),
     setSql: (sql) => set({ currentSql: sql }),
@@ -32,5 +36,25 @@ export const useStore = create<AppState>((set) => ({
         logs: [...state.logs, { type, message, timestamp: Date.now() }]
     })),
     setResult: (result) => set({ result }),
-    setExecuting: (isExecuting) => set({ isExecuting })
+    setExecuting: (isExecuting) => set({ isExecuting }),
+    setLastExecutedSql: (sql) => set({ lastExecutedSql: sql }),
+
+    fetchSchema: async () => {
+        try {
+            const response = await fetch('/api/schema');
+            const data = await response.json();
+
+            if (data.error) {
+                get().addLog('error', `Schema Error: ${data.error}`);
+                return false;
+            } else {
+                set({ schema: data });
+                return true;
+            }
+        } catch (e) {
+            console.error("Schema fetch failed:", e);
+            get().addLog('error', 'Network error: Could not reach backend to fetch schema.');
+            return false;
+        }
+    }
 }));

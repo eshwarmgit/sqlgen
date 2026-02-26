@@ -5,24 +5,56 @@ from sqlalchemy import text
 
 class SQLExecutor:
     def is_sql(self, text_input: str) -> bool:
-        """Simple heuristic to check if input is SQL"""
-        text_input = text_input.strip().upper()
+        """
+        Heuristic to check if input is SQL or Natural Language.
+        Returns True if it looks like executable SQL.
+        """
+        text = text_input.strip().upper()
         
-        # Unambiguous SQL commands
-        if text_input.startswith(("INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "TRUNCATE")):
+        # Regex for strict SQL patterns
+        # CREATE TABLE/VIEW...
+        if re.match(r"^CREATE\s+(OR\s+REPLACE\s+)?(TABLE|VIEW|DATABASE|SCHEMA|INDEX|TRIGGER|PROCEDURE|FUNCTION|EVENT)\b", text):
             return True
             
-        # Ambiguous commands (SELECT, SHOW, DESCRIBE) - treat as SQL only if they look technical
-        # Heuristic: If it contains backticks ` or * or underscores, assume SQL.
-        # Otherwise, let the AI validate/fix it.
-        if text_input.startswith(("SELECT", "SHOW", "DESCRIBE")):
-            if any(char in text_input for char in ["`", "*", "_", "(", ")", "="]):
+        # DROP TABLE/VIEW...
+        if re.match(r"^DROP\s+(TABLE|VIEW|DATABASE|SCHEMA|INDEX|TRIGGER|PROCEDURE|FUNCTION|EVENT)\b", text):
+            return True
+        
+        # ALTER TABLE...
+        if re.match(r"^ALTER\s+(TABLE|VIEW|DATABASE|SCHEMA)\b", text):
+            return True
+            
+        # DELETE FROM ...
+        if re.match(r"^DELETE\s+FROM\b", text):
+            return True
+            
+        # UPDATE table SET ...
+        # e.g. UPDATE users SET ...
+        if re.match(r"^UPDATE\s+\w+\s+SET\b", text):
+             return True
+             
+        # INSERT INTO ...
+        if re.match(r"^INSERT\s+INTO\b", text):
+            return True
+            
+        # TRUNCATE TABLE ...
+        if re.match(r"^TRUNCATE\s+(TABLE\s+)?\w+", text):
+            return True
+            
+        # Ambiguous commands (SELECT, SHOW, DESCRIBE)
+        # Treated as SQL only if they contain symbols or structural keywords
+        if text.startswith(("SELECT", "SHOW", "DESCRIBE")):
+            # If it contains backticks, parens, or equals, it's likely SQL
+            if any(char in text for char in ["`", "(", ")", "=", "*", "_"]):
                 return True
-            # Also check for "SELECT " followed by column commas
-            if "SELECT" in text_input and "FROM" in text_input:
-                # If it has FROM but looks like "Select students from department" (NL), pass to AI
-                pass 
-                
+            # SELECT ... FROM ... matches typical SQL
+            if "SELECT" in text and "FROM" in text:
+                 # But "Select students from department" is NL. 
+                 # Check if "FROM" is followed by a clean table name, not a long sentence? 
+                 # Using the symbol check above is safer.
+                 # Let's assume if it has no symbols, potential NL.
+                 pass
+                 
         return False
 
     def validate_safety(self, sql: str) -> dict:

@@ -1,4 +1,5 @@
 import os
+import re
 import httpx
 import logging
 import sqlparse
@@ -121,6 +122,11 @@ Rules:
 2. Do not invent table names or columns.
 3. If the user asks for a specific department/category, use a WHERE clause.
 4. Output ONLY the SQL. No markdown, no explanations.
+5. For Foreign Keys, use the exact Primary Key column name from the referenced table (e.g. REFERENCES students(student_id), NOT students(id)).
+6. Use standard MySQL syntax: FOREIGN KEY (col) REFERENCES table(ref_col) ON DELETE CASCADE. Do not put 'RESTRICT' before 'REFERENCES'.
+7. Ensure Foreign Key column types match referenced Primary Key types EXACTLY (e.g. if referenced PK is INT UNSIGNED, FK must be INT UNSIGNED).
+8. NEVER use placeholders like '[Student ID]' or '?' or '<value>'. If the user does not specify a filter value, return ALL rows (e.g. SELECT * FROM students) or use LIMIT 5.
+9. PREVENT AMBIGUITY: When joining tables, ALWAYS use `Table.Column` notation for ALL columns in SELECT, WHERE, and GROUP BY clauses (e.g. `enrollments.student_id`, not just `student_id`).
 
 Schema:
 {self.schema_cache}
@@ -140,16 +146,36 @@ User Request:
 
         clean_sql = self._validate_sql(response)
 
-        # Safety check
-        if self._detect_dangerous_query(clean_sql):
-            return "WARNING: Potentially destructive SQL detected."
-
-        # Retry logic if SQL looks invalid
-        if not any(keyword in clean_sql.lower() for keyword in ["select", "update", "insert", "delete"]):
-            logger.warning("Retrying SQL generation due to invalid output.")
-            response = await self._query_model(prompt + "\nOnly output SQL.", temperature=0.05)
+        # Retry logic loop (max 2 attempts)
+        for attempt in range(2):
+            if attempt > 0:
+                logger.warning("Retrying SQL generation to fix detected issues...")
+                prompt += "\n\nCRITICAL FIX: You previously used a placeholder like '[ID]'. REMOVE IT. Use 'LIMIT 5' instead of invalid WHERE clauses."
+            
+            response = await self._query_model(prompt, temperature=0.1)
             clean_sql = self._validate_sql(response)
 
+            # 1. Validation: Destructive words
+            if self._detect_dangerous_query(clean_sql):
+                 return "WARNING: Potentially destructive SQL detected."
+            
+            # 2. Validation: Placeholders (The Fix)
+            # Detect [Value], <Value>, or ?
+            if re.search(r"\[.*?\]|<.*?>", clean_sql):
+                logger.warning(f"Detected placeholder in SQL: {clean_sql}")
+                continue # Retry
+                
+            # If we got here, it's likely clean
+            return clean_sql
+
+        # If all retries fail, return a Fail-Safe query
+        # We try to extract the table name from the bad SQL to assume a basic SELECT
+        match = re.search(r"FROM\s+(\w+)", clean_sql, re.IGNORECASE)
+        if match:
+             table = match.group(1)
+             logger.error("Max retries reached. Returning fail-safe SQL.")
+             return f"SELECT * FROM {table} LIMIT 5; -- Placeholder removed by System"
+        
         return clean_sql
 
     # -------------------------------------------
@@ -203,6 +229,25 @@ Provide:
 """
 
         return await self._query_model(prompt, temperature=0.3)
+
+
+    # -------------------------------------------
+    # Error Explanation
+    # -------------------------------------------
+    async def explain_sql_error(self, sql_query: str, error_message: str) -> str:
+        prompt = f"""
+You are a helpful Data Analyst Assistant.
+The user tried to run this SQL query:
+{sql_query}
+
+But the database returned this error:
+{error_message}
+
+Please explain what went wrong in simple, non-technical language that a business user can understand. 
+Do not use technical jargon like "syntax error near line 1". Instead, say things like "The table 'users' does not exist" or "You are missing a closing parenthesis".
+Keep it short (1-2 sentences).
+"""
+        return await self._query_model(prompt, temperature=0.2)
 
 
 # -------------------------------------------

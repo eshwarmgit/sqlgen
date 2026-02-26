@@ -2,6 +2,7 @@ import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.dialects import mysql
 
 load_dotenv()
 
@@ -51,7 +52,10 @@ class DatabaseManager:
             
             schema[table_name] = {
                 "columns": [
-                    {"name": col["name"], "type": str(col["type"])} 
+                    {
+                        "name": col["name"], 
+                        "type": str(col["type"].compile(dialect=mysql.dialect()))
+                    } 
                     for col in columns
                 ],
                 "primary_key": pk.get("constrained_columns", []),

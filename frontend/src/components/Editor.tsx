@@ -1,18 +1,19 @@
 import React from 'react';
-import Editor, { useMonaco } from '@monaco-editor/react';
+import Editor from '@monaco-editor/react';
 import { useStore } from '../store';
 import { Play } from 'lucide-react';
 import axios from 'axios';
 
 export const SqlEditor: React.FC = () => {
-    const { currentSql, setSql, setExecuting, addLog, setResult } = useStore();
-    const monaco = useMonaco();
+    const { currentSql, setSql, setExecuting, addLog, setResult, fetchSchema, setLastExecutedSql } = useStore();
 
     const handleExecute = async () => {
         setExecuting(true);
         addLog('info', `Processing input...`);
 
         try {
+            // ... (rest of logic same until success) ...
+
             // 1. Analyze / Generate SQL if NL
             addLog('info', 'Analyzing query intent...');
             const analyzeRes = await axios.post('/api/analyze', { text: currentSql });
@@ -36,7 +37,11 @@ export const SqlEditor: React.FC = () => {
 
             if (execRes.data.success) {
                 setResult(execRes.data);
+                setLastExecutedSql(sql); // Show the code in results pane
                 addLog('success', `Query executed successfully. ${execRes.data.row_count} rows returned.`);
+
+                // Refresh schema in case table was created/dropped
+                fetchSchema();
             } else {
                 setResult({ success: false, error: execRes.data.error });
                 addLog('error', `Execution Failed: ${execRes.data.error}`);

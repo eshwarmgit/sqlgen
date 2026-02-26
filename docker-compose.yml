@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: sqlgen-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: hello
+      MYSQL_DATABASE: sqlgen
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-phello"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sqlgen-network
+
+  # Ollama LLM Service
+  ollama:
+    image: ollama/ollama:latest
+    container_name: sqlgen-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - sqlgen-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sqlgen-backend
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: hello
+      DB_NAME: sqlgen
+      LLM_BASE_URL: http://ollama:11434
+      LLM_MODEL: mistral:latest
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks:
+      - sqlgen-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: sqlgen-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    networks:
+      - sqlgen-network
+
+  # Ollama Model Loader (runs once to download mistral model)
+  ollama-setup:
+    image: ollama/ollama:latest
+    container_name: sqlgen-ollama-setup
+    depends_on:
+      - ollama
+    networks:
+      - sqlgen-network
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        echo "Waiting for Ollama service to be ready..."
+        sleep 10
+        echo "Pulling mistral model..."
+        ollama pull mistral:latest --host http://ollama:11434
+        echo "Model pulled successfully!"
+    restart: "no"
+
+networks:
+  sqlgen-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
+  ollama_data:

@@ -97,7 +97,7 @@ async def analyze_query(req: QueryRequest):
     }
 
 @app.post("/api/execute")
-def execute_query(req: ExecuteRequest):
+async def execute_query(req: ExecuteRequest):
     """Executes the SQL and returns results"""
     if not db_manager.is_connected:
          success, error = db_manager.connect()
@@ -105,6 +105,15 @@ def execute_query(req: ExecuteRequest):
             raise HTTPException(status_code=400, detail=f"Database Connection Failed: {error}")
     
     result = sql_executor.execute(req.sql, db_manager.engine)
+    
+    # Check for execution error and enhance with AI explanation
+    if not result.get("success"):
+        try:
+            friendly_error = await ai_engine.explain_sql_error(req.sql, result.get("error", "Unknown error"))
+            result["friendly_error"] = friendly_error
+        except Exception as e:
+            print(f"Error generating explanation: {e}")
+            
     return result
 
 @app.get("/health")
